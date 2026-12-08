@@ -10,8 +10,7 @@ the option to open one line up and walk through what it does.
 
 # Website<br>
 [Numpy Pandas Visualizer](https://numpy-pandas-visualizer.djuzee.site/) 
-
-[Backup website](https://project.djuzee.site/python)
+[Alliance Website(ds.science.cmu.ac.th)](https://www.ds.science.cmu.ac.th/pythontutor/python)
 
 ## Quick Start
 
