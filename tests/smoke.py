@@ -296,4 +296,41 @@ res = client.post("/api/trace", json={})
 check("missing code returns 400 in English",
       res.status_code == 400 and res.get_json()["error"]["message"] == "No code was sent")
 
+# ---------------------------------------------------------------- flowchart
+
+FLOW_CODE = (
+    "def grade(score):\n"
+    "    if score >= 50:\n"
+    "        return 'pass'\n"
+    "    return 'fail'\n"
+    "\n"
+    "n = int(input())\n"
+    "for i in range(n):\n"
+    "    if i == 3:\n"
+    "        break\n"
+    "    print(grade(i * 20))\n"
+)
+res = client.post("/api/flowchart", json={"code": FLOW_CODE})
+flow = res.get_json()
+check("flowchart parses the code", res.status_code == 200 and flow["ok"] is True)
+check("the module chart comes first, then each function",
+      [c["kind"] for c in flow["charts"]] == ["module", "function"]
+      and flow["charts"][1]["title"] == "grade(score)")
+main = flow["charts"][0]["body"]
+check("input() is an input/output box", main[0]["t"] == "stmt" and main[0]["shape"] == "io")
+check("a for loop is a loop with its header as the condition",
+      main[1]["t"] == "loop" and main[1]["kind"] == "for" and main[1]["cond"] == "for i in range(n)")
+check("break inside an if is kept", main[1]["body"][0]["then"] == [{"t": "break", "lines": [9, 9]}])
+check("return is a terminal", flow["charts"][1]["body"][0]["then"][0]["t"] == "end")
+
+res = client.post("/api/flowchart", json={"code": "if x\n    y = 1\n"})
+check("a syntax error comes back with its line, not a 500",
+      res.status_code == 200 and res.get_json()["ok"] is False and res.get_json()["line"] == 1)
+
+ran = client.post("/api/flowchart", json={"code": "import sys\nsys.exit(3)\n"})
+check("the flowchart only parses: the code is never run", ran.status_code == 200 and ran.get_json()["ok"])
+
+res = client.post("/api/flowchart", json={})
+check("flowchart without code returns 400", res.status_code == 400 and res.get_json()["ok"] is False)
+
 print("\nall good")

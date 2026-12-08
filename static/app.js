@@ -214,9 +214,11 @@ const MAX_INDENT = 420;        // deeper than this, stop stepping right
 
 const state = {
   trace: null,
+  traceCode: null, // the code the trace was made from; once edited, no line marks
   index: 0,
   inputs: [],     // answers to input(), replayed on every run
   memLinks: [],   // dashed links between buffer-sharing arrays, redrawn on scroll
+  view: "viz",    // what the right column shows: "viz", "flow" or "both"
 };
 
 /* ------------------------------------------------------------ DOM helpers */
@@ -991,6 +993,7 @@ function render() {
   const prevStep = previousFrameStep(base.step);
 
   renderCode(base, prevStep, trace);
+  Flowchart.update({ mark: flowMarks(base, prevStep, trace) });
   renderHeap(base, prevStep);
   renderStdout(step, trace);
   renderExplain(step);
@@ -1014,6 +1017,107 @@ function goto(index) {
   render();
 }
 
+/* ------------------------------------------------------------ flowchart view
+
+   The server parses the code (never runs it) a moment after the typing stops,
+   but only while the flowchart is on screen; a reply to code that has since
+   changed is dropped. Code that does not parse keeps the last chart that did,
+   with the error. The boxes light up with the same marks as the editor.
+   ------------------------------------------------------------------------- */
+
+const VIEWS = ["viz", "flow", "both"];
+const FLOW_DELAY_MS = 300;
+const flow = { seq: 0, timer: null, drawnFor: null };
+
+// The editor's marks, as line numbers; none once the code no longer matches
+function flowMarks(step, prevStep, trace) {
+  if (!trace || $("code").value !== state.traceCode) return {};
+  const finished = step.event === "done" || step.event === "error";
+  return {
+    cur: finished ? null : step.line,
+    prev: prevStep ? prevStep.line : (finished ? step.line : null),
+    err: trace.error ? trace.error.line : null,
+    finished: step.event === "done",
+  };
+}
+
+function scheduleFlow(delay = FLOW_DELAY_MS) {
+  clearTimeout(flow.timer);
+  if (state.view === "viz") return;
+  const code = $("code").value;
+  if (code === flow.drawnFor) return;
+  const seq = ++flow.seq;   // anything still on its way is now out of date
+
+  if (!code.trim()) {
+    flow.drawnFor = code;
+    Flowchart.update({ empty: true, error: null, waiting: false });
+    return;
+  }
+  Flowchart.update({ empty: false, waiting: true });
+
+  flow.timer = setTimeout(async () => {
+    try {
+      const res = await fetch("/api/flowchart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const data = await res.json();
+      if (seq !== flow.seq) return;
+      flow.drawnFor = code;
+      if (data && data.ok) {
+        Flowchart.update({ data, error: null, waiting: false });
+      } else {
+        Flowchart.update({
+          error: {
+            message: String((data && data.error) || "invalid syntax"),
+            line: data && Number.isInteger(data.line) ? data.line : null,
+          },
+          waiting: false,
+        });
+      }
+    } catch (err) {
+      if (seq !== flow.seq) return;
+      Flowchart.update({ error: { message: `cannot reach the server: ${err}`, line: null }, waiting: false });
+    }
+  }, delay);
+}
+
+function applyView(view) {
+  state.view = VIEWS.includes(view) ? view : "viz";
+  $("canvas-views").dataset.view = state.view;
+  document.querySelectorAll("#view-switch button").forEach((button) => {
+    const on = button.dataset.view === state.view;
+    button.classList.toggle("on", on);
+    button.setAttribute("aria-selected", String(on));
+  });
+  try {
+    localStorage.setItem("npviz-view", state.view);
+  } catch (err) {
+    /* storage disabled, ignore */
+  }
+  scheduleFlow(0);
+  // The panes changed size: the wires and the followed box must catch up
+  requestAnimationFrame(() => {
+    drawWires();
+    Flowchart.follow();
+  });
+}
+
+function initView() {
+  let saved = "";
+  try {
+    saved = localStorage.getItem("npviz-view") || "";
+  } catch (err) {
+    saved = "";
+  }
+  Flowchart.mount($("flow-pane"));
+  document.querySelectorAll("#view-switch button").forEach((button) => {
+    button.addEventListener("click", () => applyView(button.dataset.view));
+  });
+  applyView(saved);
+}
+
 /* ------------------------------------------------------------ editor */
 
 function syncGutter() {
@@ -1025,6 +1129,8 @@ function invalidateHighlight() {
   syncGutter();
   state.inputs = [];   // different program, old answers no longer line up
   hideAsk();
+  Flowchart.update({ mark: {} });
+  scheduleFlow();
   if (state.trace) $("status").textContent = "code changed — press Visualize Execution";
 }
 
@@ -1063,6 +1169,7 @@ function startRun() {
 
 function resetTrace() {
   state.trace = null;
+  state.traceCode = null;
   state.index = 0;
   state.memLinks = [];
   state.inputs = [];
@@ -1070,6 +1177,8 @@ function resetTrace() {
 
   $("code").value = "";
   syncGutter();
+  Flowchart.update({ mark: {} });
+  scheduleFlow(0);
   resetLayout();
 
   syncGutter();
@@ -1129,6 +1238,7 @@ async function visualize({ jumpToEnd = false } = {}) {
   }
   status.textContent = "running…";
   $("run").disabled = true;
+  scheduleFlow(0);   // an example sets the code without an input event
 
   try {
     const res = await fetch("/api/trace", {
@@ -1144,6 +1254,7 @@ async function visualize({ jumpToEnd = false } = {}) {
     }
 
     state.trace = data;
+    state.traceCode = code;
     // Waiting on input, or just answered: jump to the end to show where it stopped
     state.index = (data.awaiting_input || jumpToEnd)
       ? Math.max(0, data.steps.length - 1)
@@ -1163,6 +1274,7 @@ async function visualize({ jumpToEnd = false } = {}) {
     if (!data.steps.length) {
       $("explain").classList.add("hidden");
       renderCode({ line: data.error ? data.error.line : 0, event: "error" }, null, data);
+      Flowchart.update({ mark: { err: data.error ? data.error.line : null } });
       $("frames").textContent = "";
       $("objects").textContent = "";
       $("step-now").textContent = "–";
@@ -1383,6 +1495,7 @@ function init() {
   loadEditorPrefs();
   loadLayout();
   initSplitters();
+  initView();
 }
 
 init();

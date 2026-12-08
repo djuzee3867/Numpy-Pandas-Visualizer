@@ -48,6 +48,9 @@ Tests: `python tests/smoke.py`
 - **Operation explainers** that expand one line into sub-steps: slicing and boolean masks,
   broadcasting, reshape/transpose, axis reductions, `groupby`, `merge`, `pivot`/`melt`.
 - **`input()` works**, `print()` output is shown per step, and errors are reported inline.
+- **Flowchart view**: Visualizer / Flowchart / Both in the top bar. The code is drawn as a
+  flowchart (start/end, process, input/output, decision; one chart per function) as you type, and
+  the box being run lights up while stepping. The code is only parsed for this, never run.
 - Light/dark themes, adjustable font size, draggable panes.
 
 Explainers are read-only: a line is only expanded when its expressions can be safely evaluated
