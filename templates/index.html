@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>numpy / pandas visualizer</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='flowchart.css') }}">
 </head>
 <body>
   <header class="topbar">
@@ -12,6 +13,23 @@
       <h1>Numpy / Pandas visualizer</h1>
     </div>
     <div class="topbar-actions">
+      <div class="view-switch" id="view-switch" role="tablist" aria-label="What to show">
+        <button type="button" role="tab" data-view="viz" title="Visualizer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linejoin="round" aria-hidden="true"><path d="M4 5h7v6H4zM13 5h7v14h-7zM4 13h7v6H4z"/></svg>
+          <span class="vs-label">Visualizer</span>
+        </button>
+        <button type="button" role="tab" data-view="flow" title="Flowchart">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6v4H9zM12 7v3M12 10l4 3-4 3-4-3zM12 16v2M9 18h6v3H9z"/></svg>
+          <span class="vs-label">Flowchart</span>
+        </button>
+        <button type="button" role="tab" data-view="both" title="Visualizer and flowchart side by side">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM12 5v14"/></svg>
+          <span class="vs-label">Both</span>
+        </button>
+      </div>
       <button id="theme" class="icon-btn" title="Theme">◐</button>
     </div>
   </header>
@@ -76,32 +94,36 @@
         </form>
       </div>
 
-      <div class="heap" id="heap">
-        <svg class="wires" id="wires" aria-hidden="true">
-          <defs>
-            <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5"
-                    markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" class="arrowhead-fill"></path>
-            </marker>
-          </defs>
-        </svg>
+      <div class="canvas-views" id="canvas-views" data-view="viz">
+        <div class="flow-pane" id="flow-pane"></div>
 
-        <div class="explain hidden" id="explain"></div>
+        <div class="heap" id="heap">
+          <svg class="wires" id="wires" aria-hidden="true">
+            <defs>
+              <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5"
+                      markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="arrowhead-fill"></path>
+              </marker>
+            </defs>
+          </svg>
 
-        <div class="heap-cols hidden" id="heap-cols">
-          <div class="heap-col">
-            <div class="col-title">Frames</div>
-            <div id="frames"></div>
+          <div class="explain hidden" id="explain"></div>
+
+          <div class="heap-cols hidden" id="heap-cols">
+            <div class="heap-col">
+              <div class="col-title">Frames</div>
+              <div id="frames"></div>
+            </div>
+            <div class="heap-col">
+              <div class="col-title">Objects</div>
+              <div id="objects"></div>
+            </div>
           </div>
-          <div class="heap-col">
-            <div class="col-title">Objects</div>
-            <div id="objects"></div>
-          </div>
-        </div>
 
-        <div class="placeholder" id="placeholder">
-          <span class="big">< ></span>
-         <b> Write code and press Visualize Execution</b>
+          <div class="placeholder" id="placeholder">
+            <span class="big">< ></span>
+           <b> Write code and press Visualize Execution</b>
+          </div>
         </div>
       </div>
     </section>
@@ -122,6 +144,7 @@
     </div>
   </footer>
 
+  <script src="{{ url_for('static', filename='flowchart.js') }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

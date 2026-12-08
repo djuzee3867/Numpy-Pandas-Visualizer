@@ -14,6 +14,7 @@ import sys
 
 from flask import Flask, jsonify, render_template, request
 
+import flowchart
 import tracer
 
 # The Windows console defaults to cp1252 and chokes on non-ASCII output
@@ -57,6 +58,22 @@ def api_trace():
 
     # User code raising is normal: report it inside a 200, not as a 500
     return jsonify(tracer.trace(code, inputs=inputs))
+
+
+@app.post("/api/flowchart")
+def api_flowchart():
+    """The boxes of the code's flowchart. The code is only parsed, never run."""
+    payload = request.get_json(silent=True) or {}
+    code = payload.get("code")
+
+    if not isinstance(code, str):
+        return jsonify(ok=False, error="No code was sent", line=None), 400
+    if len(code) > MAX_CODE_CHARS:
+        return jsonify(ok=False, error=f"Code is longer than the {MAX_CODE_CHARS} character limit",
+                       line=None), 400
+
+    # A syntax error is normal while typing: it comes back inside a 200
+    return app.response_class(flowchart.to_json(code), mimetype="application/json")
 
 
 if __name__ == "__main__":

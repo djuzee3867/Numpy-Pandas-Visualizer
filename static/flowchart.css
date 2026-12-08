@@ -1,0 +1,265 @@
+/* ============================================================
+   flowchart view (flowchart.js) and the Visualizer / Flowchart / Both
+   switch. Colours come from the tokens in style.css, so both themes work;
+   the shapes get their own tints, after the usual flowchart symbols:
+   start/end, process, input/output, decision.
+   ============================================================ */
+
+:root {
+  --fc-term-bg: #e6edf8;
+  --fc-term-line: #34558b;
+  --fc-proc-bg: #ffffff;
+  --fc-proc-line: #34558b;
+  --fc-io-bg: #e3f2ee;
+  --fc-io-line: #34558b;
+  --fc-dec-bg: #fbf0d9;
+  --fc-dec-line: #34558b;
+  --fc-edge: #34558b;
+  --fc-dot-grid: rgba(15, 23, 42, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fc-term-bg: #1c2540;
+    --fc-term-line: #7d9be0;
+    --fc-proc-bg: #191b27;
+    --fc-proc-line: rgba(231, 233, 243, 0.5);
+    --fc-io-bg: #14281f;
+    --fc-io-line: #5fbf98;
+    --fc-dec-bg: #2b2413;
+    --fc-dec-line: #d4aa52;
+    --fc-edge: rgba(231, 233, 243, 0.55);
+    --fc-dot-grid: rgba(255, 255, 255, 0.06);
+  }
+}
+
+:root[data-theme="dark"] {
+  --fc-term-bg: #1c2540;
+  --fc-term-line: #7d9be0;
+  --fc-proc-bg: #191b27;
+  --fc-proc-line: rgba(231, 233, 243, 0.5);
+  --fc-io-bg: #14281f;
+  --fc-io-line: #5fbf98;
+  --fc-dec-bg: #2b2413;
+  --fc-dec-line: #d4aa52;
+  --fc-edge: rgba(231, 233, 243, 0.55);
+  --fc-dot-grid: rgba(255, 255, 255, 0.06);
+}
+
+/* ---------------------------------------------------------- the switch in the top bar */
+
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.view-switch button {
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.view-switch button:hover { color: var(--fg); }
+.view-switch button.on { background: var(--accent); color: var(--accent-fg); }
+.view-switch svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+/* ---------------------------------------------------------- the right column: one view, or both */
+
+.canvas-views {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+}
+.canvas-views[data-view="both"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.canvas-views[data-view="viz"] .flow-pane,
+.canvas-views[data-view="flow"] .heap { display: none; }
+
+.flow-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+/* ---------------------------------------------------------- the flowchart */
+
+.fc-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fc-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex; /* with margin: auto on the svg, a small chart sits in the middle */
+  cursor: grab;
+  background-image: radial-gradient(var(--fc-dot-grid) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+}
+.fc-scroll.panning { cursor: grabbing; user-select: none; }
+.fc-svg {
+  flex-shrink: 0;
+  margin: auto;
+  display: block;
+}
+.fc-scroll.stale .fc-svg { opacity: 0.45; }
+
+.fc-shape { stroke-width: 1.5; }
+.fc-terminal .fc-shape { fill: var(--fc-term-bg); stroke: var(--fc-term-line); }
+.fc-process .fc-shape { fill: var(--fc-proc-bg); stroke: var(--fc-proc-line); }
+.fc-io .fc-shape { fill: var(--fc-io-bg); stroke: var(--fc-io-line); }
+.fc-decision .fc-shape { fill: var(--fc-dec-bg); stroke: var(--fc-dec-line); }
+
+.fc-text {
+  fill: var(--fg);
+  font-family: var(--mono);
+  font-size: 13px;
+  dominant-baseline: central;
+  white-space: pre;
+}
+.fc-text-ui { font-family: var(--sans); font-size: 13.5px; font-weight: 600; }
+
+/* the step: the same green / pink / red as the editor's line marks */
+.fc-mark { stroke: none; pointer-events: none; }
+.fc-mark.is-cur { fill: var(--next-bg); }
+.fc-mark.is-prev { fill: var(--just-bg); }
+.fc-mark.is-err { fill: var(--err-bg); }
+.fc-node.is-cur .fc-shape { stroke: var(--next-fg); stroke-width: 2.6; }
+.fc-node.is-prev .fc-shape { stroke: var(--just-fg); stroke-width: 2.2; }
+.fc-node.is-err .fc-shape { stroke: var(--err-fg); stroke-width: 2.6; }
+.fc-text.is-cur { font-weight: 700; }
+
+.fc-edges path {
+  fill: none;
+  stroke: var(--fc-edge);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.fc-head,
+.fc-dot { fill: var(--fc-edge); }
+.fc-label {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.fc-jump {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-style: italic;
+}
+.fc-jump.is-cur { fill: var(--next-fg); font-weight: 700; font-style: normal; }
+.fc-jump.is-prev { fill: var(--just-fg); font-weight: 700; font-style: normal; }
+.fc-jump.is-err { fill: var(--err-fg); font-weight: 700; font-style: normal; }
+.fc-title {
+  fill: var(--fg-2);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  dominant-baseline: central;
+}
+
+.fc-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  color: var(--muted);
+  text-align: center;
+  pointer-events: none;
+}
+.fc-empty svg { width: 38px; height: 38px; opacity: 0.5; }
+.fc-empty p { margin: 4px 0 0; font-size: 13.5px; font-weight: 600; color: var(--fg-2); }
+
+.fc-note {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 3;
+  max-width: calc(100% - 230px); /* clear of the zoom buttons */
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--err-fg);
+  background: var(--panel);
+  color: var(--err-fg);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: var(--shadow);
+}
+
+.fc-tools {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 4;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.fc-tools button {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg-2);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fc-tools button:hover { background: var(--panel-2); color: var(--fg); }
+.fc-tools .fc-zoom { min-width: 50px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.fc-tools .fc-fit { font-size: 12px; }
+
+/* ---------------------------------------------------------- narrow screens */
+
+@media (max-width: 940px) {
+  /* side by side is too narrow: one above the other */
+  .canvas-views[data-view="both"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(360px, 1fr) minmax(360px, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .view-switch button { padding: 0 8px; }
+  .view-switch .vs-label { display: none; }
+  .view-switch button.on .vs-label { display: inline; }
+  .fc-note { max-width: calc(100% - 20px); top: 48px; }
+}
