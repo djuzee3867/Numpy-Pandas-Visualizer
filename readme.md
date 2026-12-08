@@ -1,3 +1,8 @@
+#Update
+- Add a flowchart view : The code is drawn as a flowchart as you type: start/end, process, input/output and decision shapes, one chart for the main program and one per function
+While stepping, the box being run lights up with the editor's marks: green = line that just ran, pink = next line, red = error, and End when the program finishes
+
+
 # Numpy Pandas Visualizer
 
 A step-by-step visualizer for Python code, built for teaching **numpy** and **pandas**.
